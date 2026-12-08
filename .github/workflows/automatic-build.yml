@@ -62,57 +62,42 @@ jobs:
           curl -fsSL "$PATCH_URL" -o .check/patches.mpp
           curl -fsSL "$CLI_URL" -o .check/morphe-cli.jar
 
+          # Match the package-level version check already used by utils.sh.
           set +e
-          PATCH_LIST="$(java -jar .check/morphe-cli.jar list-patches -p .check/patches.mpp --filter-package-name "$PACKAGE" --versions --packages -b 2>&1)"
+          VERSIONS="$(java -jar .check/morphe-cli.jar list-versions --patches=.check/patches.mpp -f "$PACKAGE" 2>&1)"
           STATUS=$?
           if [ "$STATUS" -ne 0 ]; then
-            PATCH_LIST="$(java -jar .check/morphe-cli.jar list-patches --patches .check/patches.mpp -f "$PACKAGE" --with-versions --with-packages 2>&1)"
+            VERSIONS="$(java -jar .check/morphe-cli.jar list-versions .check/patches.mpp -f "$PACKAGE" 2>&1)"
             STATUS=$?
           fi
           set -e
 
           if [ "$STATUS" -ne 0 ]; then
-            echo "::error::Could not read patch compatibility metadata from the latest patch release."
-            echo "$PATCH_LIST"
+            echo "::error::Could not read YouTube compatibility versions from the latest patch release."
+            echo "$VERSIONS"
             exit 1
           fi
 
-          echo "Checking the exact patches enabled by config-manual.toml:"
-          printf '%s\n' "  - Change header" "  - Custom branding"
+          echo "YouTube compatibility information:"
+          echo "$VERSIONS"
 
-          check_patch_compatibility() {
-            local patch_name="$1"
-            local block compatible
-            block="$(awk -v target="$patch_name" 'BEGIN { RS="" } { n=split($0, lines, "\\n"); for (i=1; i<=n; i++) if (lines[i] ~ /^Name: / && substr(lines[i], 7) == target) { print $0; exit } }' <<<"$PATCH_LIST")"
-            compatible="$(sed -n '/^Compatible versions:$/,/^$/p' <<<"$block" | tail -n +2 | tr -d '\r' | awk 'NF { $1=$1; print }')"
+          COMPATIBLE_VERSIONS="$(sed -n '/Most common compatible versions:/,$p' <<<"$VERSIONS" | awk 'NR > 1 {print $1}' | tr -d '\r')"
 
-            if [ -z "$compatible" ]; then
-              echo "::error::Patch '$patch_name' has no readable Compatible versions metadata."
-              return 2
-            fi
+          if [ -z "$COMPATIBLE_VERSIONS" ]; then
+            echo "::error::The patch set did not return a compatible YouTube version list."
+            exit 1
+          fi
 
-            echo "Compatible versions for '$patch_name':"
-            printf '%s\n' "$compatible"
-            grep -Fxq "Any" <<<"$compatible" || grep -Fxq "$APK_VERSION" <<<"$compatible"
-          }
+          if ! grep -Fxq "Any" <<<"$COMPATIBLE_VERSIONS" && ! grep -Fxq "$APK_VERSION" <<<"$COMPATIBLE_VERSIONS"; then
+            echo "Latest patch release $PATCH_TAG does not support YouTube $APK_VERSION."
+            echo "Supported versions:"
+            printf '%s\n' "$COMPATIBLE_VERSIONS"
+            echo "Skipping build."
+            echo "should_build=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
 
-          for PATCH_NAME in "Change header" "Custom branding"; do
-            if check_patch_compatibility "$PATCH_NAME"; then
-              :
-            else
-              STATUS=$?
-              if [ "$STATUS" -eq 2 ]; then
-                echo "::error::Cannot safely determine compatibility for '$PATCH_NAME'."
-                exit 1
-              fi
-              echo "Patch '$PATCH_NAME' does not support APK $APK_VERSION."
-              echo "Skipping build."
-              echo "should_build=false" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-          done
-
-          echo "Patch release $PATCH_TAG supports APK $APK_VERSION."
+          echo "Latest patch release $PATCH_TAG supports YouTube $APK_VERSION."
           echo "patch_tag=$PATCH_TAG" >> "$GITHUB_OUTPUT"
           echo "should_build=true" >> "$GITHUB_OUTPUT"
 
