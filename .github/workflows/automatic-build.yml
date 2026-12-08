@@ -83,7 +83,7 @@ jobs:
           check_patch_compatibility() {
             local patch_name="$1"
             local block compatible
-            block="$(awk -v target="$patch_name" 'BEGIN { RS=""; FS="\\n" } { for (i=1; i<=NF; i++) if ($i ~ /^Name: / && substr($i, 7) == target) { print; exit } }' <<<"$PATCH_LIST")"
+            block="$(awk -v target="$patch_name" 'BEGIN { RS="" } { n=split($0, lines, "\\n"); for (i=1; i<=n; i++) if (lines[i] ~ /^Name: / && substr(lines[i], 7) == target) { print $0; exit } }' <<<"$PATCH_LIST")"
             compatible="$(sed -n '/^Compatible versions:$/,/^$/p' <<<"$block" | tail -n +2 | tr -d '\r' | awk 'NF { $1=$1; print }')"
 
             if [ -z "$compatible" ]; then
