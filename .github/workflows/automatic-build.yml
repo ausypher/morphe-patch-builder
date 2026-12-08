@@ -364,7 +364,7 @@ jobs:
           retention-days: 7
 
   release_youtube:
-    needs: [prepare_youtube, build_youtube]
+    needs: [check_patches, prepare_youtube, build_youtube]
     if: ${{ always() && needs.prepare_youtube.result == 'success' && needs.check_patches.outputs.should_build == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -479,6 +479,13 @@ jobs:
           else
             echo "No update-branch changes."
           fi
+
+      - name: Checkout default workflow branch before recording marker
+        if: ${{ needs.build_youtube.result == 'success' && steps.publish.outcome == 'success' }}
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.ref_name }}
+          fetch-depth: 0
 
       - name: Record successfully built patch release
         if: ${{ needs.build_youtube.result == 'success' && steps.publish.outcome == 'success' }}
