@@ -63,30 +63,52 @@ jobs:
           curl -fsSL "$CLI_URL" -o .check/morphe-cli.jar
 
           set +e
-          VERSIONS="$(java -jar .check/morphe-cli.jar list-versions --patches=.check/patches.mpp -f "$PACKAGE" 2>&1)"
+          PATCH_LIST="$(java -jar .check/morphe-cli.jar list-patches -p .check/patches.mpp --filter-package-name "$PACKAGE" --versions --packages -b 2>&1)"
           STATUS=$?
           if [ "$STATUS" -ne 0 ]; then
-            VERSIONS="$(java -jar .check/morphe-cli.jar list-versions .check/patches.mpp -f "$PACKAGE" 2>&1)"
+            PATCH_LIST="$(java -jar .check/morphe-cli.jar list-patches --patches .check/patches.mpp -f "$PACKAGE" --with-versions --with-packages 2>&1)"
             STATUS=$?
           fi
           set -e
 
           if [ "$STATUS" -ne 0 ]; then
-            echo "::error::Could not read compatible APK versions from the latest patch release."
-            echo "$VERSIONS"
+            echo "::error::Could not read patch compatibility metadata from the latest patch release."
+            echo "$PATCH_LIST"
             exit 1
           fi
 
-          echo "Compatibility information returned by Morphe CLI:"
-          echo "$VERSIONS"
+          echo "Checking the exact patches enabled by config-manual.toml:"
+          printf '%s\\n' "  - Change header" "  - Custom branding"
 
-          COMPATIBLE="$(sed -n '/Most common compatible versions:/,$p' <<<"$VERSIONS" | awk 'NR > 1 {print $1}' | tr -d '\r')"
-          if ! grep -Fxq "$APK_VERSION" <<<"$COMPATIBLE"; then
-            echo "Patch release $PATCH_TAG does not list APK $APK_VERSION as compatible."
-            echo "Skipping build."
-            echo "should_build=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
+          check_patch_compatibility() {
+            local patch_name="$1"
+            local block compatible
+            block="$(sed -n "/^Name: ${patch_name//\\//\\\\}\\$/,/^$/p" <<<"$PATCH_LIST")"
+            compatible="$(sed -n '/^Compatible versions:$/,/^$/p' <<<"$block" | tail -n +2 | tr -d '\\r' | awk '{$1=$1};1')"
+
+            if [ -z "$compatible" ]; then
+              echo "::error::Patch '$patch_name' has no readable Compatible versions metadata."
+              return 2
+            fi
+
+            echo "Compatible versions for '$patch_name':"
+            printf '%s\\n' "$compatible"
+            grep -Fxq "$APK_VERSION" <<<"$compatible"
+          }
+
+          for PATCH_NAME in "Change header" "Custom branding"; do
+            if ! check_patch_compatibility "$PATCH_NAME"; then
+              STATUS=$?
+              if [ "$STATUS" -eq 2 ]; then
+                echo "::error::Cannot safely determine compatibility for '$PATCH_NAME'."
+                exit 1
+              fi
+              echo "Patch '$PATCH_NAME' does not support APK $APK_VERSION."
+              echo "Skipping build."
+              echo "should_build=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          done
 
           echo "Patch release $PATCH_TAG supports APK $APK_VERSION."
           echo "patch_tag=$PATCH_TAG" >> "$GITHUB_OUTPUT"
