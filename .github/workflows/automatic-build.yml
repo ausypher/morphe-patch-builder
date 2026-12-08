@@ -83,8 +83,8 @@ jobs:
           check_patch_compatibility() {
             local patch_name="$1"
             local block compatible
-            block="$(sed -n "/^Name: ${patch_name//\\//\\\\}\\$/,/^$/p" <<<"$PATCH_LIST")"
-            compatible="$(sed -n '/^Compatible versions:$/,/^$/p' <<<"$block" | tail -n +2 | tr -d '\\r' | awk '{$1=$1};1')"
+            block="$(awk -v target="$patch_name" 'BEGIN { RS=""; FS="\\n" } { for (i=1; i<=NF; i++) if ($i ~ /^Name: / && substr($i, 7) == target) { print; exit } }' <<<"$PATCH_LIST")"
+            compatible="$(sed -n '/^Compatible versions:$/,/^$/p' <<<"$block" | tail -n +2 | tr -d '\r' | awk 'NF { $1=$1; print }')"
 
             if [ -z "$compatible" ]; then
               echo "::error::Patch '$patch_name' has no readable Compatible versions metadata."
@@ -496,7 +496,7 @@ jobs:
           set -euo pipefail
           test -n "$PATCH_TAG"
           mkdir -p .github
-          printf '%s\\n' "$PATCH_TAG" > .github/last-auto-patch-version
+          printf '%s\n' "$PATCH_TAG" > .github/last-auto-patch-version
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add .github/last-auto-patch-version
