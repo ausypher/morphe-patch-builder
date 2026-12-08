@@ -8,6 +8,8 @@ BUILD_DIR="build"
 DL_SRCS=("apkmirror" "apkpure" "github" "archive" "direct")
 
 if [ "${GITHUB_TOKEN-}" ]; then GH_HEADER="Authorization: token ${GITHUB_TOKEN}"; else GH_HEADER=; fi
+# GitHub CLI reads GH_TOKEN (not GITHUB_TOKEN); Actions exposes the latter by default.
+if [ -z "${GH_TOKEN-}" ] && [ -n "${GITHUB_TOKEN-}" ]; then export GH_TOKEN="$GITHUB_TOKEN"; fi
 NEXT_VER_CODE=${NEXT_VER_CODE:-$(date +'%Y%m%d')}
 OS=$(uname -o)
 
@@ -844,6 +846,8 @@ build_rv() {
 			return 0
 		fi
 	fi
+	# Persist the verified original APK before patching. This must happen even if
+	# the patcher later fails, so the next run can reuse the downloaded stock APK.
 	if [ "$stock_from_cache" != true ]; then
 		cache_upload "$pkg_name" "$version" "$arch" "$stock_apk"
 	fi
