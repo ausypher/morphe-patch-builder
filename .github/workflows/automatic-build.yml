@@ -78,7 +78,7 @@ jobs:
           fi
 
           echo "Checking the exact patches enabled by config-manual.toml:"
-          printf '%s\\n' "  - Change header" "  - Custom branding"
+          printf '%s\n' "  - Change header" "  - Custom branding"
 
           check_patch_compatibility() {
             local patch_name="$1"
@@ -92,7 +92,7 @@ jobs:
             fi
 
             echo "Compatible versions for '$patch_name':"
-            printf '%s\\n' "$compatible"
+            printf '%s\n' "$compatible"
             grep -Fxq "Any" <<<"$compatible" || grep -Fxq "$APK_VERSION" <<<"$compatible"
           }
 
