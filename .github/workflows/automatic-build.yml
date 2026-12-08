@@ -93,11 +93,13 @@ jobs:
 
             echo "Compatible versions for '$patch_name':"
             printf '%s\\n' "$compatible"
-            grep -Fxq "$APK_VERSION" <<<"$compatible"
+            grep -Fxq "Any" <<<"$compatible" || grep -Fxq "$APK_VERSION" <<<"$compatible"
           }
 
           for PATCH_NAME in "Change header" "Custom branding"; do
-            if ! check_patch_compatibility "$PATCH_NAME"; then
+            if check_patch_compatibility "$PATCH_NAME"; then
+              :
+            else
               STATUS=$?
               if [ "$STATUS" -eq 2 ]; then
                 echo "::error::Cannot safely determine compatibility for '$PATCH_NAME'."
