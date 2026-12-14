@@ -27,6 +27,8 @@ jobs:
       - name: Check for a new compatible patch release
         id: check
         shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
 
@@ -43,7 +45,7 @@ jobs:
           echo "Configured APK version: $APK_VERSION"
           echo "Previously built patch release: ${LAST_PATCH:-<none>}"
 
-          PATCH_RELEASE="$(curl -fsSL -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/$PATCHES_REPO/releases/latest")"
+          PATCH_RELEASE="$(curl -fsSL -H 'Accept: application/vnd.github+json' -H "Authorization: Bearer $GH_TOKEN" -H 'X-GitHub-Api-Version: 2022-11-28' "https://api.github.com/repos/$PATCHES_REPO/releases/latest")"
           PATCH_TAG="$(jq -er '.tag_name' <<<"$PATCH_RELEASE")"
           echo "Latest patch release: $PATCH_TAG"
 
@@ -54,7 +56,7 @@ jobs:
           fi
 
           PATCH_URL="$(jq -er '[.assets[] | select(.name | endswith(".mpp"))][0].browser_download_url' <<<"$PATCH_RELEASE")"
-          CLI_RELEASE="$(curl -fsSL -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/$CLI_REPO/releases/latest")"
+          CLI_RELEASE="$(curl -fsSL -H 'Accept: application/vnd.github+json' -H "Authorization: Bearer $GH_TOKEN" -H 'X-GitHub-Api-Version: 2022-11-28' "https://api.github.com/repos/$CLI_REPO/releases/latest")"
           CLI_URL="$(jq -er '[.assets[] | select(.name | endswith(".jar"))][0].browser_download_url' <<<"$CLI_RELEASE")"
 
           mkdir -p .check
