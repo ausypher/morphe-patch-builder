@@ -35,6 +35,8 @@ DEF_PATCHES_SRC=$(toml_get "$main_config_t" patches-source) || DEF_PATCHES_SRC="
 DEF_CLI_SRC=$(toml_get "$main_config_t" cli-source) || DEF_CLI_SRC="MorpheApp/morphe-cli"
 DEF_RV_BRAND=$(toml_get "$main_config_t" rv-brand) || DEF_RV_BRAND="Morphe"
 mkdir -p "$TEMP_DIR" "$BUILD_DIR"
+# Prepared markers belong to one invocation only; cached stock APK files remain reusable.
+find "$TEMP_DIR" -maxdepth 1 -type f -name '*.apk.prepared' -delete
 
 if [ "${2-}" = "--config-update" ]; then
 	config_update
