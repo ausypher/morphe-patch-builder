@@ -500,13 +500,16 @@ dl_apkmirror() {
 	return 0
 }
 # Start scraper dependencies and Cloudflare solver only when a cache miss needs APKMirror.
+ensure_python_runtime() {
+  [ "${__PYTHON_RUNTIME_READY:-false}" = true ] && return 0
+  pr "APK cache miss: installing APK source dependencies"
+  python3 -m pip install --disable-pip-version-check -r requirements.txt --upgrade
+  __PYTHON_RUNTIME_READY=true
+}
+
 ensure_apkmirror_runtime() {
   [ "${__APKMIRROR_RUNTIME_READY:-false}" = true ] && return 0
-
-  if ! python3 -c 'import curl_cffi' >/dev/null 2>&1; then
-    pr "APK cache miss: installing APKMirror scraper dependencies"
-    python3 -m pip install --disable-pip-version-check -r requirements.txt --upgrade
-  fi
+  ensure_python_runtime || return 1
 
   if [ "${GITHUB_ACTIONS:-}" = true ]; then
     if ! curl -fsS http://localhost:8000/docs >/dev/null 2>&1; then
@@ -550,6 +553,7 @@ get_apkpure_pkg_name() {
 }
 get_apkpure_vers() { return 1; }
 dl_apkpure() {
+  ensure_python_runtime || return 1
   local _url="$1" version="$2" output="$3" arch="$4" _dpi="$5"
   rm -f "$output" "${output}.apkm"
   pr "Using APKPure fallback for $pkg_name $version ($arch)"
@@ -563,6 +567,7 @@ dl_apkpure() {
 # --------------------------------------------------
 # -------------------- github releases --------------------
 get_github_resp() {
+	ensure_python_runtime || return 1
 	__GITHUB_JSON__=$(python3 source_bridge.py github metadata "$1") || return 1
 }
 get_github_pkg_name() {
