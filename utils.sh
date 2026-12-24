@@ -540,7 +540,7 @@ get_apkmirror_pkg_name() {
 }
 get_apkmirror_resp() {
 	ensure_apkmirror_runtime || return 1
-	__APKMIRROR_JSON__=$(python3 apkmirror_bridge.py metadata "$1") || return 1
+	__APKMIRROR_JSON__=$("${TEMP_DIR}/python-venv/bin/python" apkmirror_bridge.py metadata "$1") || return 1
 	__APKMIRROR_CAT__=$(jq -r '.category // empty' <<<"$__APKMIRROR_JSON__")
 }
 # -------------------- APKPure fallback --------------------
@@ -580,7 +580,7 @@ get_github_vers() {
 dl_github() {
 	local url=$1 version=$2 output=$3 arch=$4 dpi=$5
 	rm -f "$output" "${output}.apkm"
-	if ! python3 source_bridge.py github download "$url" "$version" "$output" "$arch" "$dpi"; then
+	if ! "${TEMP_DIR}/python-venv/bin/python" source_bridge.py github download "$url" "$version" "$output" "$arch" "$dpi"; then
 		epr "GitHub release download failed for version '$version', arch '$arch'"
 		return 1
 	fi
