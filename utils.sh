@@ -486,7 +486,7 @@ dl_apkmirror() {
 
 	ensure_apkmirror_runtime || return 1
 	pr "Using imported APKMirror scraper (Python + curl_cffi)"
-	if ! result=$(python3 apkmirror_bridge.py download "$url" "$version" "$output" "$arch" "$dpi"); then
+	if ! result=$("${TEMP_DIR}/python-venv/bin/python" apkmirror_bridge.py download "$url" "$version" "$output" "$arch" "$dpi"); then
 		epr "APKMirror scraper failed for version '$version', arch '$arch'"
 		return 1
 	fi
@@ -502,8 +502,9 @@ dl_apkmirror() {
 # Start scraper dependencies and Cloudflare solver only when a cache miss needs APKMirror.
 ensure_python_runtime() {
   [ "${__PYTHON_RUNTIME_READY:-false}" = true ] && return 0
-  pr "APK cache miss: installing APK source dependencies"
-  python3 -m pip install --disable-pip-version-check -r requirements.txt --upgrade
+  pr "APK cache miss: preparing APK source tools"
+  python3 -m venv "${TEMP_DIR}/python-venv"
+  "${TEMP_DIR}/python-venv/bin/python" -m pip install --disable-pip-version-check -r requirements.txt --upgrade
   __PYTHON_RUNTIME_READY=true
 }
 
@@ -557,7 +558,7 @@ dl_apkpure() {
   local _url="$1" version="$2" output="$3" arch="$4" _dpi="$5"
   rm -f "$output" "${output}.apkm"
   pr "Using APKPure fallback for $pkg_name $version ($arch)"
-  if ! python3 src/scrapers/apkpure_download.py "$pkg_name" "$version" "$arch" "$output"; then
+  if ! "${TEMP_DIR}/python-venv/bin/python" src/scrapers/apkpure_download.py "$pkg_name" "$version" "$arch" "$output"; then
     epr "APKPure download failed for $pkg_name $version ($arch)"
     rm -f "$output"
     return 1
@@ -568,7 +569,7 @@ dl_apkpure() {
 # -------------------- github releases --------------------
 get_github_resp() {
 	ensure_python_runtime || return 1
-	__GITHUB_JSON__=$(python3 source_bridge.py github metadata "$1") || return 1
+	__GITHUB_JSON__=$("${TEMP_DIR}/python-venv/bin/python" source_bridge.py github metadata "$1") || return 1
 }
 get_github_pkg_name() {
 	jq -r '.pkg_name // empty' <<<"${__GITHUB_JSON__:-}"
@@ -607,13 +608,7 @@ cache_download() {
   local dir="${TEMP_DIR}/apk-cache" stem ext asset checksum
   stem=$(_cache_asset_stem "$pkg" "$version" "$arch")
   mkdir -p "$dir"
-  if gh release view stock-cache >/dev/null 2>&1; then
-    # Convert the old public cache release to a draft before reading its assets.
-    if ! gh release edit stock-cache --draft >/dev/null 2>&1; then
-      wpr "Could not hide stock-cache release; skipping cache to protect ObtainX"
-      return 1
-    fi
-  else
+  if ! gh release view stock-cache >/dev/null 2>&1; then
     return 1
   fi
   for ext in apk apkm; do
