@@ -7,6 +7,7 @@ cli-version = "latest"
 enabled = false
 
 [Music]
+pkg-name = "com.google.android.apps.youtube.music"
 app-name = "Music"
 enabled = true
 patches-source = "sashade8-ship-it/dual-vot-patches"
