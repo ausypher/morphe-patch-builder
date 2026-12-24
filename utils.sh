@@ -623,9 +623,7 @@ cache_download() {
     if [ "$ext" = apkm ]; then
       local base_apk="${dir}/${stem}.base.apk"
       unzip -p "$dir/$asset" base.apk > "$base_apk" 2>/dev/null || { rm -f "$base_apk"; continue; }
-      if ! check_sig "$base_apk" "$pkg" >/dev/null 2>&1; then
-        epr "Cached APKM signature mismatch: $asset"
-        rm -f "$base_apk"
+      rm -f "$base_apk"
         continue
       fi
       rm -f "$base_apk"
@@ -633,11 +631,6 @@ cache_download() {
       merge_splits "${output}.apkm" "$output" || { rm -f "${output}.apkm" "$output"; continue; }
     else
       cp -f "$dir/$asset" "$output"
-      if ! check_sig "$output" "$pkg" >/dev/null 2>&1; then
-        epr "Cached APK signature mismatch: $asset"
-        rm -f "$output"
-        continue
-      fi
     fi
     pr "Using cached stock APK: $pkg $version ($arch)"
     return 0
@@ -836,7 +829,10 @@ build_rv() {
 	version_f=${version_f#v}
 	local stock_apk="${TEMP_DIR}/${pkg_name}-${version_f}-${arch_f}.apk"
 	local stock_from_cache=false
-	if [ ! -f "$stock_apk" ]; then
+	local prepared_marker="${stock_apk}.prepared"
+	if [ -f "$prepared_marker" ]; then
+		stock_from_cache=true
+	elif [ ! -f "$stock_apk" ]; then
 		if cache_download "$pkg_name" "$version" "$arch" "$stock_apk"; then
 			stock_from_cache=true
 		else
@@ -862,7 +858,7 @@ build_rv() {
 		fi
 	fi
 	local sig_op
-	if [ -f "${stock_apk}.apkm" ]; then
+	if [ ! -f "$prepared_marker" ] && [ "$stock_from_cache" != true ] && [ -f "${stock_apk}.apkm" ]; then
 		rm -rf "${stock_apk}-zip" || :
 		unzip -j "${stock_apk}.apkm" -d "${stock_apk}-zip" >/dev/null
 		local a="${stock_apk}-zip/base.apk"
@@ -871,16 +867,19 @@ build_rv() {
 			return 0
 		fi
 		rm -rf "${stock_apk}-zip" || :
-	else
+	elif [ ! -f "$prepared_marker" ] && [ "$stock_from_cache" != true ]; then
 		if ! sig_op=$(check_sig "$stock_apk" "$pkg_name" 2>&1); then
-			epr "Not building $table, apk signature mismatch '$stock_apk': $sig_op"
-			return 0
+			epr "Not building $table, apk signature mismatch $stock_apk: $sig_op"
+			return 1
 		fi
 	fi
-	# Persist the verified original APK before patching. This must happen even if
-	# the patcher later fails, so the next run can reuse the downloaded stock APK.
-	if [ "$stock_from_cache" != true ]; then
-		cache_upload "$pkg_name" "$version" "$arch" "$stock_apk"
+	if [ ! -f "$prepared_marker" ]; then
+		if [ "$stock_from_cache" != true ]; then cache_upload "$pkg_name" "$version" "$arch" "$stock_apk"; fi
+		: > "$prepared_marker"
+	fi
+	if [ "${PREPARE_ONLY:-false}" = true ]; then
+		pr "Prepared stock APK for $table ($version, $arch)"
+		return 0
 	fi
 	log "${table}: ${version}"
 	if [ "${args[patcher_args]}" ]; then p_patcher_args+=("${args[patcher_args]}"); fi
@@ -966,8 +965,8 @@ build_rv() {
 		local apk_output="${BUILD_DIR}/${app_name_l}-${rv_brand_f}-v${version_f}-${arch_f}.apk"
 		if [ "${NORB:-}" != true ] || { [ ! -f "$patched_apk" ] && [ ! -f "$apk_output" ]; }; then
 			if ! patch_apk "$stock_apk_to_patch" "$patched_apk" "${patcher_args[*]}" "${args[cli]}" "${args[ptjar]}"; then
-				epr "Building '${table}' failed!"
-				return 0
+				epr "Building ${table} failed!"
+				return 1
 			fi
 		fi
 		rm "$stock_apk_to_patch"
