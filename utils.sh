@@ -484,6 +484,7 @@ dl_apkmirror() {
 		return $?
 	fi
 
+	ensure_apkmirror_runtime || return 1
 	pr "Using imported APKMirror scraper (Python + curl_cffi)"
 	if ! result=$(python3 apkmirror_bridge.py download "$url" "$version" "$output" "$arch" "$dpi"); then
 		epr "APKMirror scraper failed for version '$version', arch '$arch'"
@@ -498,6 +499,35 @@ dl_apkmirror() {
 	fi
 	return 0
 }
+# Start scraper dependencies and Cloudflare solver only when a cache miss needs APKMirror.
+ensure_apkmirror_runtime() {
+  [ "${__APKMIRROR_RUNTIME_READY:-false}" = true ] && return 0
+
+  if ! python3 -c 'import curl_cffi' >/dev/null 2>&1; then
+    pr "APK cache miss: installing APKMirror scraper dependencies"
+    python3 -m pip install --disable-pip-version-check -r requirements.txt --upgrade
+  fi
+
+  if [ "${GITHUB_ACTIONS:-}" = true ]; then
+    if ! curl -fsS http://localhost:8000/docs >/dev/null 2>&1; then
+      pr "APK cache miss: starting APKMirror Cloudflare solver"
+      docker run -d --name apkmirror-cf-solver -p 8000:8000 ghcr.io/sarperavci/cloudflarebypassforscraping:latest >/dev/null
+      for i in {1..30}; do
+        if curl -fsS http://localhost:8000/docs >/dev/null 2>&1; then
+          __APKMIRROR_RUNTIME_READY=true
+          return 0
+        fi
+        sleep 2
+      done
+      docker logs apkmirror-cf-solver || true
+      epr "APKMirror Cloudflare solver did not become ready"
+      return 1
+    fi
+  fi
+
+  __APKMIRROR_RUNTIME_READY=true
+}
+
 get_apkmirror_vers() {
 	jq -r '.versions[]?' <<<"$__APKMIRROR_JSON__"
 }
@@ -505,6 +535,7 @@ get_apkmirror_pkg_name() {
 	jq -r '.pkg_name // empty' <<<"$__APKMIRROR_JSON__"
 }
 get_apkmirror_resp() {
+	ensure_apkmirror_runtime || return 1
 	__APKMIRROR_JSON__=$(python3 apkmirror_bridge.py metadata "$1") || return 1
 	__APKMIRROR_CAT__=$(jq -r '.category // empty' <<<"$__APKMIRROR_JSON__")
 }
