@@ -624,9 +624,6 @@ cache_download() {
       local base_apk="${dir}/${stem}.base.apk"
       unzip -p "$dir/$asset" base.apk > "$base_apk" 2>/dev/null || { rm -f "$base_apk"; continue; }
       rm -f "$base_apk"
-        continue
-      fi
-      rm -f "$base_apk"
       cp -f "$dir/$asset" "${output}.apkm"
       merge_splits "${output}.apkm" "$output" || { rm -f "${output}.apkm" "$output"; continue; }
     else
