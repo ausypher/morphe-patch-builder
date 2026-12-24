@@ -744,6 +744,7 @@ check_sig() {
 
 build_rv() {
 	eval "declare -A args=${1#*=}"
+	local cli_jar="${args[cli]}" patches_jar="${args[ptjar]}"
 	local version="" pkg_name=""
 	local mode_arg=${args[build_mode]} version_mode=${args[version]}
 	local app_name=${args[app_name]}
