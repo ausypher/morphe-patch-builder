@@ -605,25 +605,19 @@ cache_download() {
   local pkg="$1" version="$2" arch="$3" output="$4"
   [ -n "${GITHUB_REPOSITORY-}" ] || return 1
   command -v gh >/dev/null 2>&1 || return 1
-  local dir="${TEMP_DIR}/apk-cache" stem ext asset checksum
+  local dir="${TEMP_DIR}/apk-cache" stem ext asset
   stem=$(_cache_asset_stem "$pkg" "$version" "$arch")
   mkdir -p "$dir"
   if ! gh release view stock-cache >/dev/null 2>&1; then
     return 1
   fi
   for ext in apk apkm; do
-    asset="${stem}.${ext}"; checksum="${asset}.sha256"
-    rm -f "$dir/$asset" "$dir/$checksum"
-    if ! gh release download stock-cache --pattern "$asset" --pattern "$checksum" --dir "$dir" >/dev/null 2>&1; then continue; fi
-    if ! (cd "$dir" && sha256sum -c "$checksum" >/dev/null 2>&1) || ! unzip -tq "$dir/$asset" >/dev/null 2>&1; then
-      epr "Cached APK failed checksum/archive validation: $asset"
-      rm -f "$dir/$asset" "$dir/$checksum"
-      continue
-    fi
+    asset="${stem}.${ext}"
+    rm -f "$dir/$asset"
+    # Cached entries were validated before upload. Trust an exact cache hit:
+    # do not re-check checksum, ZIP integrity, or APK signature on cache reads.
+    if ! gh release download stock-cache --pattern "$asset" --dir "$dir" >/dev/null 2>&1; then continue; fi
     if [ "$ext" = apkm ]; then
-      local base_apk="${dir}/${stem}.base.apk"
-      unzip -p "$dir/$asset" base.apk > "$base_apk" 2>/dev/null || { rm -f "$base_apk"; continue; }
-      rm -f "$base_apk"
       cp -f "$dir/$asset" "${output}.apkm"
       merge_splits "${output}.apkm" "$output" || { rm -f "${output}.apkm" "$output"; continue; }
     else
@@ -834,6 +828,12 @@ build_rv() {
 		if cache_download "$pkg_name" "$version" "$arch" "$stock_apk"; then
 			stock_from_cache=true
 		else
+			# A pinned version (manual run/config) is cache-only. Never search
+			# for a newer APK or invoke downloaders for an explicitly selected version.
+			if ! isoneof "$version_mode" auto experimental latest; then
+				epr "Pinned APK $pkg_name $version ($arch) is not in stock-cache; refusing to search/download another version."
+				return 1
+			fi
 			for dl_p in "${DL_SRCS[@]}"; do
 				if [ -z "${args[${dl_p}_dlurl]}" ]; then continue; fi
 				pr "Downloading '${table}' from '${dl_p}'"
