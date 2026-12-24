@@ -4,6 +4,7 @@ patches-version = "latest"
 cli-version = "latest"
 
 [YouTube]
+pkg-name = "com.google.android.youtube"
 app-name = "YouTube"
 enabled = true
 version = "auto"
